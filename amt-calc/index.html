@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>2026 AMT Tax Calculator</title>
+<style>
+  :root {
+    --bg: #f8f9fa;
+    --card: #fff;
+    --border: #dee2e6;
+    --primary: #2563eb;
+    --primary-light: #dbeafe;
+    --text: #1a1a1a;
+    --text-muted: #6b7280;
+    --danger: #dc2626;
+    --success: #16a34a;
+    --radius: 8px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.5;
+    padding: 24px 16px;
+  }
+  h1 { font-size: 1.5rem; text-align: center; margin-bottom: 4px; }
+  .subtitle { text-align: center; color: var(--text-muted); font-size: 0.875rem; margin-bottom: 24px; }
+  .container { max-width: 860px; margin: 0 auto; }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px; margin-bottom: 16px;
+  }
+  .card h2 {
+    font-size: 1.1rem; margin-bottom: 16px;
+    padding-bottom: 8px; border-bottom: 2px solid var(--primary-light);
+  }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px; }
+  .field .hint { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 4px; }
+  .field input[type="text"] {
+    width: 100%; padding: 8px 12px; border: 1px solid var(--border);
+    border-radius: var(--radius); font-size: 0.95rem;
+  }
+  .field input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-light); }
+  .checkbox-field { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+  .checkbox-field input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--primary); }
+  .checkbox-field label { font-size: 0.85rem; font-weight: 600; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .row .field { flex: 1; min-width: 140px; }
+  .results-card { border-color: var(--primary); }
+  .results-card h2 { border-bottom-color: var(--primary); }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  table th, table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  table th { font-weight: 600; color: var(--text-muted); font-size: 0.8rem; text-transform: uppercase; }
+  .col-right { text-align: right; }
+  .winner { background: #fef3c7; font-weight: 700; }
+  .section-header td, .section-header th { font-weight: 700; padding-top: 14px; }
+  tr.total { font-weight: 700; border-top: 2px solid var(--text); }
+  tr.total td { padding-top: 12px; }
+  tr.subtotal { font-weight: 600; background: #f0f4ff; }
+  .amt-row { color: var(--danger); }
+  .effective-rate { text-align: center; margin-top: 16px; padding: 16px; background: var(--primary-light); border-radius: var(--radius); }
+  .effective-rate .rate { font-size: 2rem; font-weight: 700; color: var(--primary); }
+  .effective-rate .label { font-size: 0.85rem; color: var(--text-muted); }
+  .section-group { border-left: 3px solid var(--primary-light); padding-left: 16px; margin-bottom: 16px; }
+  .section-group h3 { font-size: 0.95rem; margin-bottom: 10px; color: var(--primary); }
+  [data-tip] { position: relative; cursor: help; border-bottom: 1px dotted var(--text-muted); }
+  .tooltip {
+    display: none; position: absolute; z-index: 10;
+    bottom: calc(100% + 6px); left: 0; min-width: 300px; max-width: 420px;
+    background: #1a1a1a; color: #f0f0f0; font-size: 0.78rem; line-height: 1.6;
+    padding: 10px 12px; border-radius: 6px; white-space: pre-wrap;
+    font-family: 'SF Mono', 'Menlo', monospace; pointer-events: none;
+    box-shadow: 0 4px 12px rgba(0,0,0,.25);
+  }
+  .tooltip::after {
+    content: ''; position: absolute; top: 100%; left: 16px;
+    border: 6px solid transparent; border-top-color: #1a1a1a;
+  }
+  [data-tip]:hover .tooltip { display: block; }
+  @media (max-width: 600px) {
+    .tooltip { min-width: 220px; max-width: 280px; left: -40px; }
+  }
+  @media (max-width: 600px) {
+    .row { flex-direction: column; gap: 0; }
+    .row .field { min-width: 100%; }
+    body { padding: 12px 8px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>2026 AMT Tax Calculator</h1>
+  <p class="subtitle">Single filer &middot; Federal + California &middot; ISO &amp; NSO from tender offers</p>
+
+  <!-- Income -->
+  <div class="card">
+    <h2>Income</h2>
+    <div class="field">
+      <label>W-2 / Ordinary Income</label>
+      <div class="hint">Salary, bonuses, etc. (before stock options, before 401k)</div>
+      <input type="text" inputmode="decimal" id="w2Income" value="0" min="0">
+    </div>
+    <div class="field">
+      <label>Other Income</label>
+      <div class="hint">Interest, dividends, etc.</div>
+      <input type="text" inputmode="decimal" id="otherIncome" value="0" min="0">
+    </div>
+    <div class="field">
+      <label>Pre-tax 401(k) Contribution</label>
+      <div class="hint">2026 limit: $24,500. Reduces taxable income but not FICA wages.</div>
+      <input type="text" inputmode="decimal" id="pretax401k" value="24500" min="0" max="24500">
+    </div>
+  </div>
+
+  <!-- ISO Exercise -->
+  <div class="card">
+    <h2>ISO Exercise</h2>
+    <div class="row">
+      <div class="field">
+        <label>Shares Exercised</label>
+        <input type="text" inputmode="decimal" id="isoExShares" value="0" min="0">
+      </div>
+      <div class="field">
+        <label>Strike Price</label>
+        <input type="text" inputmode="decimal" id="isoExStrike" value="0" min="0" step="0.01">
+      </div>
+      <div class="field">
+        <label>FMV at Exercise</label>
+        <input type="text" inputmode="decimal" id="isoExFmv" value="0" min="0" step="0.01">
+      </div>
+    </div>
+    <div class="checkbox-field">
+      <input type="checkbox" id="isoExSellSameYear">
+      <label for="isoExSellSameYear">Selling these shares this year (disqualifying disposition)</label>
+    </div>
+  </div>
+
+  <!-- Tender Offer — ISOs -->
+  <div class="card">
+    <h2>Tender Offer — ISOs Sold</h2>
+    <div class="row">
+      <div class="field">
+        <label>Shares Sold</label>
+        <input type="text" inputmode="decimal" id="isoTenderShares" value="0" min="0">
+      </div>
+      <div class="field">
+        <label>Strike Price</label>
+        <input type="text" inputmode="decimal" id="isoTenderStrike" value="0" min="0" step="0.01">
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label>FMV at Exercise</label>
+        <div class="hint">Used as AMT cost basis</div>
+        <input type="text" inputmode="decimal" id="isoTenderFmv" value="0" min="0" step="0.01">
+      </div>
+      <div class="field">
+        <label>Sale Price per Share</label>
+        <input type="text" inputmode="decimal" id="isoTenderSalePrice" value="0" min="0" step="0.01">
+      </div>
+    </div>
+    <div class="checkbox-field">
+      <input type="checkbox" id="isoTenderQualifying" checked>
+      <label for="isoTenderQualifying">Qualifying disposition (held &gt;1yr from exercise, &gt;2yr from grant)</label>
+    </div>
+  </div>
+
+  <!-- Tender Offer — NSOs -->
+  <div class="card">
+    <h2>Tender Offer — NSOs Sold</h2>
+    <div class="row">
+      <div class="field">
+        <label>Shares Sold</label>
+        <input type="text" inputmode="decimal" id="nsoTenderShares" value="0" min="0">
+      </div>
+      <div class="field">
+        <label>Strike Price</label>
+        <input type="text" inputmode="decimal" id="nsoTenderStrike" value="0" min="0" step="0.01">
+      </div>
+      <div class="field">
+        <label>Sale Price per Share</label>
+        <input type="text" inputmode="decimal" id="nsoTenderSalePrice" value="0" min="0" step="0.01">
+      </div>
+    </div>
+  </div>
+
+  <!-- Deductions -->
+  <div class="card">
+    <h2>Deductions</h2>
+    <div class="field">
+      <label>Itemized Deductions (federal)</label>
+      <div class="hint">Leave at 0 to use standard deduction ($16,100)</div>
+      <input type="text" inputmode="decimal" id="itemizedDeductions" value="0" min="0">
+    </div>
+    <div class="field">
+      <label>AMT Credit Carryforward</label>
+      <div class="hint">Total AMT paid in prior years not yet used as credit (Form 8801)</div>
+      <input type="text" inputmode="decimal" id="amtCreditCarryforward" value="0" min="0">
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div class="card results-card" id="resultsCard">
+    <h2>Tax Estimate</h2>
+    <div id="results"></div>
+  </div>
+</div>
+
+<script>
+// ========== TAX PARAMETERS (2026, Single) ==========
+
+const FED_BRACKETS = [
+  [12400, 0.10],
+  [50400 - 12400, 0.12],
+  [105700 - 50400, 0.22],
+  [201775 - 105700, 0.24],
+  [256225 - 201775, 0.32],
+  [640600 - 256225, 0.35],
+  [Infinity, 0.37],
+];
+
+const FED_STD_DEDUCTION = 16100;
+
+const LTCG_BRACKETS = [
+  [49450, 0.00],
+  [545500 - 49450, 0.15],
+  [Infinity, 0.20],
+];
+
+const NIIT_THRESHOLD = 200000;
+const NIIT_RATE = 0.038;
+
+const AMT_EXEMPTION = 90100;
+const AMT_PHASEOUT_START = 500000;
+const AMT_PHASEOUT_RATE = 0.50; // OBBBA changed from 25% to 50%
+const AMT_26_LIMIT = 244500;
+
+const CA_BRACKETS = [
+  [11408, 0.01],
+  [27044 - 11408, 0.02],
+  [42684 - 27044, 0.04],
+  [59251 - 42684, 0.06],
+  [74885 - 59251, 0.08],
+  [382516 - 74885, 0.093],
+  [459015 - 382516, 0.103],
+  [765026 - 459015, 0.113],
+  [Infinity, 0.123],
+];
+const CA_MENTAL_HEALTH_THRESHOLD = 1000000;
+const CA_MENTAL_HEALTH_RATE = 0.01;
+const CA_STD_DEDUCTION = 5863;
+const CA_SDI_RATE = 0.013;
+
+const CA_AMT_RATE = 0.07;
+const CA_AMT_EXEMPTION = 92000;
+const CA_AMT_PHASEOUT_START = 345000;
+const CA_AMT_PHASEOUT_RATE = 0.25;
+
+// FICA (2026)
+const SS_RATE = 0.062;
+const SS_WAGE_BASE = 184500;
+const MEDICARE_RATE = 0.0145;
+const ADDITIONAL_MEDICARE_THRESHOLD = 200000;
+const ADDITIONAL_MEDICARE_RATE = 0.009;
+
+// 401(k)
+const PRETAX_401K_LIMIT = 24500;
+
+// ========== UTILITY ==========
+
+function applyBrackets(income, brackets) {
+  let tax = 0;
+  let remaining = Math.max(income, 0);
+  for (const [width, rate] of brackets) {
+    const taxable = Math.min(remaining, width);
+    tax += taxable * rate;
+    remaining -= taxable;
+    if (remaining <= 0) break;
+  }
+  return tax;
+}
+
+function fmt(n) {
+  return n < 0
+    ? '-$' + Math.abs(Math.round(n)).toLocaleString()
+    : '$' + Math.round(n).toLocaleString();
+}
+
+function pct(n) { return (n * 100).toFixed(1) + '%'; }
+
+function val(id) { return parseFloat(document.getElementById(id).value.replace(/,/g, '')) || 0; }
+
+function formatInput(el) {
+  const raw = el.value.replace(/,/g, '');
+  // Preserve trailing dot or dot-with-decimals for mid-edit
+  const match = raw.match(/^-?\d*\.?\d*$/);
+  if (!match) return;
+  const parts = raw.split('.');
+  const intPart = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  el.value = parts.length > 1 ? intPart + '.' + parts[1] : intPart;
+}
+function checked(id) { return document.getElementById(id).checked; }
+
+function tip(label, tooltip) {
+  return `<span data-tip><span class="tooltip">${tooltip}</span>${label}</span>`;
+}
+
+function bracketMath(income, brackets, rateLabel) {
+  if (income <= 0) return `${rateLabel}: $0 (no taxable income)`;
+  const lines = [];
+  let remaining = income;
+  let cumulative = 0;
+  for (const [width, rate] of brackets) {
+    const taxable = Math.min(remaining, width);
+    if (taxable <= 0) break;
+    const lo = cumulative;
+    const hi = cumulative + taxable;
+    const tax = taxable * rate;
+    lines.push(`${fmt(lo)}–${fmt(hi)} × ${(rate*100).toFixed(1)}% = ${fmt(tax)}`);
+    remaining -= taxable;
+    cumulative += taxable;
+  }
+  return lines.join('\n');
+}
+
+function ltcgStackedMath(ordinaryBase, ltcg) {
+  if (ltcg <= 0) return 'No LTCG';
+  const lines = ['LTCG stacked above ordinary income:'];
+  let filled = ordinaryBase;
+  let remaining = ltcg;
+  const thresholds = [49450, 545500];
+  const rates = [0, 15, 20];
+  let bracketStart = 0;
+  for (let i = 0; i < LTCG_BRACKETS.length; i++) {
+    const [width, rate] = LTCG_BRACKETS[i];
+    const bracketEnd = bracketStart + width;
+    const usedByOrdinary = Math.min(filled, width);
+    const space = width - usedByOrdinary;
+    const taxableHere = Math.min(remaining, space);
+    if (taxableHere > 0) {
+      lines.push(`${fmt(taxableHere)} × ${(rate*100).toFixed(1)}% = ${fmt(taxableHere * rate)}`);
+    }
+    remaining -= taxableHere;
+    filled = Math.max(filled - width, 0);
+    bracketStart = bracketEnd;
+    if (remaining <= 0) break;
+  }
+  return lines.join('\n');
+}
+
+function amtRateMath(base) {
+  if (base <= 0) return '26%/28% AMT rates: $0';
+  if (base <= AMT_26_LIMIT) {
+    return `${fmt(base)} × 26% = ${fmt(base * 0.26)}`;
+  }
+  const first = AMT_26_LIMIT * 0.26;
+  const rest = (base - AMT_26_LIMIT) * 0.28;
+  return `${fmt(AMT_26_LIMIT)} × 26% = ${fmt(first)}\n${fmt(base - AMT_26_LIMIT)} × 28% = ${fmt(rest)}`;
+}
+
+// ========== CALCULATION ==========
+
+function calculate() {
+  // Inputs
+  const w2 = val('w2Income');
+  const otherIncome = val('otherIncome');
+
+  const isoExShares = val('isoExShares');
+  const isoExStrike = val('isoExStrike');
+  const isoExFmv = val('isoExFmv');
+  const isoExSellSameYear = checked('isoExSellSameYear');
+
+  const isoTenderShares = val('isoTenderShares');
+  const isoTenderStrike = val('isoTenderStrike');
+  const isoTenderFmv = val('isoTenderFmv');
+  const isoTenderSalePrice = val('isoTenderSalePrice');
+  const isoTenderQualifying = checked('isoTenderQualifying');
+
+  const nsoTenderShares = val('nsoTenderShares');
+  const nsoTenderStrike = val('nsoTenderStrike');
+  const nsoTenderSalePrice = val('nsoTenderSalePrice');
+
+  const itemized = val('itemizedDeductions');
+  const pretax401k = Math.min(val('pretax401k'), PRETAX_401K_LIMIT);
+
+  // ---- Derived amounts ----
+  const isoExSpread = Math.max(isoExFmv - isoExStrike, 0) * isoExShares;
+  const nsoSpread = Math.max(nsoTenderSalePrice - nsoTenderStrike, 0) * nsoTenderShares;
+
+  // ISO tender
+  let isoTenderOrdinaryIncome = 0;
+  let isoTenderCapitalGain = 0;
+  let isoTenderLTCG = 0;
+  let isoTenderSTCG = 0;
+
+  if (isoTenderQualifying) {
+    // Qualifying: entire gain from strike is LTCG for regular tax
+    isoTenderLTCG = Math.max(isoTenderSalePrice - isoTenderStrike, 0) * isoTenderShares;
+  } else {
+    // Disqualifying: spread at exercise = ordinary, rest = capital gain
+    const spreadPerShare = Math.max(isoTenderFmv - isoTenderStrike, 0);
+    // If sale price < FMV, ordinary income is capped at actual gain
+    const actualGainPerShare = Math.max(isoTenderSalePrice - isoTenderStrike, 0);
+    const ordinaryPerShare = Math.min(spreadPerShare, actualGainPerShare);
+    isoTenderOrdinaryIncome = ordinaryPerShare * isoTenderShares;
+    // Additional gain above FMV = short-term capital gain (disqualifying = held < required)
+    const additionalGain = Math.max(isoTenderSalePrice - isoTenderFmv, 0) * isoTenderShares;
+    isoTenderSTCG = additionalGain;
+  }
+
+  // ISO exercise — disqualifying disposition (sell same year)
+  let isoExOrdinaryIncome = 0;
+  if (isoExSellSameYear) {
+    isoExOrdinaryIncome = isoExSpread; // spread becomes ordinary income
+  }
+
+  // ---- FICA (Social Security + Medicare) ----
+  // FICA wages = W-2 + NSO spread (cashless exercise — subject to employment taxes)
+  // ISO spread is NOT subject to FICA even in disqualifying disposition
+  const ficaWages = w2 + nsoSpread;
+  const ssTax = Math.min(ficaWages, SS_WAGE_BASE) * SS_RATE;
+  const medicareTax = ficaWages * MEDICARE_RATE;
+  const additionalMedicare = Math.max(ficaWages - ADDITIONAL_MEDICARE_THRESHOLD, 0) * ADDITIONAL_MEDICARE_RATE;
+  const totalFica = ssTax + medicareTax + additionalMedicare;
+
+  // ---- Regular Federal Tax ----
+  // 401k reduces taxable income but not FICA wages
+  const w2AfterDeductions = Math.max(w2 - pretax401k, 0);
+  const totalOrdinaryIncome = w2AfterDeductions + otherIncome + nsoSpread + isoTenderOrdinaryIncome + isoExOrdinaryIncome + isoTenderSTCG;
+  const fedDeduction = itemized > 0 ? itemized : FED_STD_DEDUCTION;
+  const fedTaxableOrdinary = Math.max(totalOrdinaryIncome - fedDeduction, 0);
+
+  const fedOrdinaryTax = applyBrackets(fedTaxableOrdinary, FED_BRACKETS);
+
+  // LTCG tax — stacked on top of ordinary income
+  // If deduction exceeds ordinary income, excess reduces LTCG
+  const totalLTCG = isoTenderLTCG;
+  const excessDeduction = Math.max(fedDeduction - totalOrdinaryIncome, 0);
+  const fedTaxableLTCG = Math.max(totalLTCG - excessDeduction, 0);
+  let ltcgTax = 0;
+  if (fedTaxableLTCG > 0) {
+    ltcgTax = applyLTCGStacked(fedTaxableOrdinary, fedTaxableLTCG);
+  }
+
+  const regularFedTax = fedOrdinaryTax + ltcgTax;
+
+  // ---- NIIT ----
+  const magi = totalOrdinaryIncome + totalLTCG;
+  const netInvestmentIncome = otherIncome + totalLTCG + isoTenderSTCG;
+  let niit = 0;
+  if (magi > NIIT_THRESHOLD) {
+    niit = Math.min(netInvestmentIncome, magi - NIIT_THRESHOLD) * NIIT_RATE;
+    niit = Math.max(niit, 0);
+  }
+
+  // ---- Federal AMT ----
+  // AMT preference: ISO exercise spread (only if NOT sold same year)
+  let amtPreference = 0;
+  if (!isoExSellSameYear) {
+    amtPreference = isoExSpread;
+  }
+
+  // AMT capital gains — for qualifying ISO tender, AMT basis is FMV at exercise
+  let amtLTCG = 0;
+  if (isoTenderQualifying) {
+    amtLTCG = Math.max(isoTenderSalePrice - isoTenderFmv, 0) * isoTenderShares;
+  } else {
+    amtLTCG = totalLTCG; // same as regular for disqualifying
+  }
+
+  // AMTI = ordinary income + AMT preference + AMT LTCG (using AMT basis)
+  // Note: SALT deduction is added back for AMT; if they itemized, we assume some portion is SALT
+  // Simplified: we use ordinary income without deductions, then apply AMT exemption
+  const amtiOrdinary = totalOrdinaryIncome + amtPreference;
+  const amti = amtiOrdinary + amtLTCG;
+
+  // AMT exemption with phaseout
+  let amtExemption = AMT_EXEMPTION;
+  if (amti > AMT_PHASEOUT_START) {
+    const reduction = (amti - AMT_PHASEOUT_START) * AMT_PHASEOUT_RATE;
+    amtExemption = Math.max(AMT_EXEMPTION - reduction, 0);
+  }
+
+  const amtBase = Math.max(amti - amtExemption, 0);
+
+  // Tentative minimum tax — apply AMT rates, but LTCG taxed at LTCG rates
+  const amtOrdinaryBase = Math.max(amtiOrdinary - amtExemption, 0);
+  // For AMT, LTCG portion uses capital gains rates (not 26/28%)
+  let tmtOnOrdinary = 0;
+  if (amtOrdinaryBase <= AMT_26_LIMIT) {
+    tmtOnOrdinary = amtOrdinaryBase * 0.26;
+  } else {
+    tmtOnOrdinary = AMT_26_LIMIT * 0.26 + (amtOrdinaryBase - AMT_26_LIMIT) * 0.28;
+  }
+
+  // AMT LTCG taxed at capital gains rates, with excess exemption applied
+  const amtLTCGTaxable = Math.max(amtBase - amtOrdinaryBase, 0);
+  const tmtOnLTCG = applyLTCGStacked(amtOrdinaryBase, amtLTCGTaxable);
+  const tentativeMinTax = tmtOnOrdinary + tmtOnLTCG;
+
+  const fedAmt = Math.max(tentativeMinTax - regularFedTax, 0);
+
+  // ---- California ----
+  // CA taxes all income as ordinary (no special LTCG rate)
+  const caGrossIncome = totalOrdinaryIncome + amtLTCG + amtPreference;
+  // ISO exercise spread is not CA AMT preference in practice (CA conforms differently),
+  // but we include it for CA AMT similar to federal for estimation purposes.
+  // For regular CA tax, ISO exercise (hold) is not income; ISO disqualifying is.
+  const caRegularIncome = totalOrdinaryIncome + totalLTCG;
+  const caDeduction = CA_STD_DEDUCTION; // CA doesn't allow fed itemized directly
+  const caTaxableIncome = Math.max(caRegularIncome - caDeduction, 0);
+
+  let caIncomeTax = applyBrackets(caTaxableIncome, CA_BRACKETS);
+  if (caTaxableIncome > CA_MENTAL_HEALTH_THRESHOLD) {
+    caIncomeTax += (caTaxableIncome - CA_MENTAL_HEALTH_THRESHOLD) * CA_MENTAL_HEALTH_RATE;
+  }
+
+  // CA SDI — on all wages (W-2 + NSO spread), no cap
+  const caSdi = ficaWages * CA_SDI_RATE;
+
+  // CA AMT
+  const caAmti = caGrossIncome;
+  let caAmtExemption = CA_AMT_EXEMPTION;
+  if (caAmti > CA_AMT_PHASEOUT_START) {
+    const reduction = (caAmti - CA_AMT_PHASEOUT_START) * CA_AMT_PHASEOUT_RATE;
+    caAmtExemption = Math.max(CA_AMT_EXEMPTION - reduction, 0);
+  }
+  const caAmtBase = Math.max(caAmti - caAmtExemption, 0);
+  const caTentativeAmt = caAmtBase * CA_AMT_RATE;
+  const caAmt = Math.max(caTentativeAmt - caIncomeTax, 0);
+
+  const totalCaTax = caIncomeTax + caAmt + caSdi;
+
+  // ---- AMT Credit from prior years ----
+  const amtCreditCarryforward = val('amtCreditCarryforward');
+  // Credit can reduce regular tax down to TMT, but not below
+  const amtCreditRoom = Math.max(regularFedTax - tentativeMinTax, 0);
+  const amtCreditUsed = Math.min(amtCreditCarryforward, amtCreditRoom);
+  const amtCreditRemaining = amtCreditCarryforward - amtCreditUsed;
+
+  // ---- Totals ----
+  const totalFedTax = regularFedTax - amtCreditUsed + fedAmt + niit;
+  const totalTax = totalFedTax + totalCaTax + totalFica;
+  const totalGrossIncome = totalOrdinaryIncome + totalLTCG;
+  const effectiveRate = totalGrossIncome > 0 ? totalTax / totalGrossIncome : 0;
+
+  // ---- Render ----
+  const resultsDiv = document.getElementById('results');
+  resultsDiv.innerHTML = `
+    <table>
+      <tbody>
+        <tr class="section-header"><td colspan="3">Income Breakdown</td></tr>
+        <tr><td>W-2 / Ordinary Income</td><td colspan="2" class="col-right">${fmt(w2)}</td></tr>
+        ${pretax401k > 0 ? `<tr><td>${tip('Pre-tax 401(k)', `Reduces taxable income (not FICA wages)\nLimit: ${fmt(PRETAX_401K_LIMIT)}`)}</td><td colspan="2" class="col-right">(${fmt(pretax401k)})</td></tr>` : ''}
+        <tr><td>Other Income</td><td colspan="2" class="col-right">${fmt(otherIncome)}</td></tr>
+        ${nsoSpread > 0 ? `<tr><td>${tip('NSO Spread (ordinary)', `(${fmt(nsoTenderSalePrice)} − ${fmt(nsoTenderStrike)}) × ${nsoTenderShares.toLocaleString()} shares\n= ${fmt(nsoSpread)}\nCashless exercise → subject to FICA`)}</td><td colspan="2" class="col-right">${fmt(nsoSpread)}</td></tr>` : ''}
+        ${isoExOrdinaryIncome > 0 ? `<tr><td>${tip('ISO Disqualifying Disposition (ordinary)', `Sold same year → spread is ordinary income\n(${fmt(isoExFmv)} − ${fmt(isoExStrike)}) × ${isoExShares.toLocaleString()} shares\n= ${fmt(isoExOrdinaryIncome)}\nNot subject to FICA`)}</td><td colspan="2" class="col-right">${fmt(isoExOrdinaryIncome)}</td></tr>` : ''}
+        ${isoTenderOrdinaryIncome > 0 ? `<tr><td>${tip('ISO Tender — Ordinary Income', `Disqualifying: spread at exercise = ordinary\nmin(${fmt(isoTenderFmv)} − ${fmt(isoTenderStrike)}, ${fmt(isoTenderSalePrice)} − ${fmt(isoTenderStrike)}) × ${isoTenderShares.toLocaleString()} shares\n= ${fmt(isoTenderOrdinaryIncome)}`)}</td><td colspan="2" class="col-right">${fmt(isoTenderOrdinaryIncome)}</td></tr>` : ''}
+        ${isoTenderSTCG > 0 ? `<tr><td>${tip('ISO Tender — Short-term Capital Gain', `Gain above FMV at exercise\n(${fmt(isoTenderSalePrice)} − ${fmt(isoTenderFmv)}) × ${isoTenderShares.toLocaleString()} shares\n= ${fmt(isoTenderSTCG)}`)}</td><td colspan="2" class="col-right">${fmt(isoTenderSTCG)}</td></tr>` : ''}
+        ${isoTenderLTCG > 0 ? `<tr><td>${tip('ISO Tender — Long-term Capital Gain', `Qualifying disposition: entire gain is LTCG\n(${fmt(isoTenderSalePrice)} − ${fmt(isoTenderStrike)}) × ${isoTenderShares.toLocaleString()} shares\n= ${fmt(isoTenderLTCG)}\nRegular basis = strike price`)}</td><td colspan="2" class="col-right">${fmt(isoTenderLTCG)}</td></tr>` : ''}
+        ${amtPreference > 0 ? `<tr class="amt-row"><td>${tip('ISO Exercise Spread (AMT preference only)', `(${fmt(isoExFmv)} − ${fmt(isoExStrike)}) × ${isoExShares.toLocaleString()} shares\n= ${fmt(amtPreference)}\nAdded to AMTI only, not regular income\nNot triggered if sold same year`)}</td><td colspan="2" class="col-right">${fmt(amtPreference)}</td></tr>` : ''}
+        <tr class="subtotal"><td>${tip('Total Gross Income (excl. AMT pref)', `${fmt(w2AfterDeductions)} W-2 (after 401k)\n+ ${fmt(otherIncome)} other income\n+ ${fmt(nsoSpread)} NSO spread\n+ ${fmt(isoTenderOrdinaryIncome + isoExOrdinaryIncome)} ISO ordinary\n+ ${fmt(isoTenderSTCG)} STCG\n+ ${fmt(totalLTCG)} LTCG\n= ${fmt(totalGrossIncome)}`)}</td><td colspan="2" class="col-right">${fmt(totalGrossIncome)}</td></tr>
+
+        <tr class="section-header"><td></td><th class="col-right">Regular</th><th class="col-right">AMT</th></tr>
+        <tr class="section-header"><td colspan="3">Federal Tax</td></tr>
+        <tr><td>${tip('Deduction', itemized > 0 ? `Itemized: ${fmt(itemized)}` : `Standard deduction: ${fmt(FED_STD_DEDUCTION)}\nAMT does not allow standard/itemized deductions`)}</td><td class="col-right">(${fmt(fedDeduction)})</td><td class="col-right">—</td></tr>
+        <tr><td>${tip('Taxable Ordinary Income', `Regular: ${fmt(totalOrdinaryIncome)} gross − ${fmt(fedDeduction)} deduction = ${fmt(fedTaxableOrdinary)}\n\nAMT: ${fmt(totalOrdinaryIncome)} gross + ${fmt(amtPreference)} ISO pref = ${fmt(amtiOrdinary)}\n(no deduction, exemption applied separately)`)}</td><td class="col-right">${fmt(fedTaxableOrdinary)}</td><td class="col-right">${fmt(amtiOrdinary)}</td></tr>
+        <tr><td>${tip('Exemption', `AMT exemption: ${fmt(AMT_EXEMPTION)}${amti > AMT_PHASEOUT_START ? `\nPhaseout: (${fmt(amti)} AMTI − ${fmt(AMT_PHASEOUT_START)}) × ${(AMT_PHASEOUT_RATE*100)}%\n= ${fmt((amti - AMT_PHASEOUT_START) * AMT_PHASEOUT_RATE)} reduction\nRemaining: ${fmt(amtExemption)}` : `\nNo phaseout (AMTI ≤ ${fmt(AMT_PHASEOUT_START)})`}`)}</td><td class="col-right">—</td><td class="col-right">(${fmt(amtExemption)})</td></tr>
+        <tr><td>${tip('Ordinary Income Tax', `Regular (fed brackets):\n${bracketMath(fedTaxableOrdinary, FED_BRACKETS, 'Federal')}\n\nAMT (26%/28% rates):\n${amtRateMath(amtOrdinaryBase)}`)}</td><td class="col-right">${fmt(fedOrdinaryTax)}</td><td class="col-right">${fmt(tmtOnOrdinary)}</td></tr>
+        ${totalLTCG > 0 || amtLTCG > 0 ? `<tr><td>${tip('LTCG', `Regular basis: strike price\n= (${fmt(isoTenderSalePrice)} − ${fmt(isoTenderStrike)}) × ${isoTenderShares.toLocaleString()} = ${fmt(totalLTCG)}\n\nAMT basis: FMV at exercise\n= (${fmt(isoTenderSalePrice)} − ${fmt(isoTenderFmv)}) × ${isoTenderShares.toLocaleString()} = ${fmt(amtLTCG)}`)}</td><td class="col-right">${fmt(totalLTCG)}</td><td class="col-right">${fmt(amtLTCG)}</td></tr>
+        <tr><td>${tip('LTCG Tax', `Regular:\n${ltcgStackedMath(fedTaxableOrdinary, fedTaxableLTCG)}\n\nAMT:\n${ltcgStackedMath(amtOrdinaryBase, amtLTCGTaxable)}`)}</td><td class="col-right">${fmt(ltcgTax)}</td><td class="col-right">${fmt(tmtOnLTCG)}</td></tr>` : ''}
+        <tr class="${tentativeMinTax > regularFedTax ? 'winner' : 'subtotal'}"><td>${tip('Regular Federal Tax', `${fmt(totalOrdinaryIncome)} gross − ${fmt(fedDeduction)} deduction\n= ${fmt(fedTaxableOrdinary)} taxable ordinary\n\nFederal brackets:\n${bracketMath(fedTaxableOrdinary, FED_BRACKETS, 'Federal')}\nOrdinary tax = ${fmt(fedOrdinaryTax)}${fedTaxableLTCG > 0 ? `\n\n${ltcgStackedMath(fedTaxableOrdinary, fedTaxableLTCG)}\nLTCG tax = ${fmt(ltcgTax)}` : ''}\n\nTotal = ${fmt(regularFedTax)}`)}</td><td class="col-right">${fmt(regularFedTax)}</td><td></td></tr>
+        <tr class="${tentativeMinTax > regularFedTax ? 'subtotal' : 'winner'}"><td>${tip('Tentative Minimum Tax', `AMTI: ${fmt(amtiOrdinary)} ordinary${amtLTCG > 0 ? ` + ${fmt(amtLTCG)} LTCG (AMT basis)` : ''}\n= ${fmt(amti)}\nExemption: (${fmt(amtExemption)})${amti > AMT_PHASEOUT_START ? `\n  [${fmt(AMT_EXEMPTION)} − (${fmt(amti)} − ${fmt(AMT_PHASEOUT_START)}) × ${(AMT_PHASEOUT_RATE*100)}% = ${fmt(amtExemption)}]` : ''}\nAMT base: ${fmt(amtBase)}\n\nAMT ordinary (26%/28% rates):\n${amtRateMath(amtOrdinaryBase)}\nOrdinary tax = ${fmt(tmtOnOrdinary)}${amtLTCGTaxable > 0 ? `\n\nAMT LTCG (capital gains rates):\n${ltcgStackedMath(amtOrdinaryBase, amtLTCGTaxable)}\nLTCG tax = ${fmt(tmtOnLTCG)}` : ''}\n\nTMT = ${fmt(tentativeMinTax)}\nYou pay the higher of Regular vs TMT`)}</td><td></td><td class="col-right">${fmt(tentativeMinTax)}</td></tr>
+        ${fedAmt > 0 ? `<tr class="amt-row"><td>${tip('AMT Owed (TMT − Regular)', `${fmt(tentativeMinTax)} TMT − ${fmt(regularFedTax)} regular\n= ${fmt(fedAmt)}\nThis is additional tax on top of regular`)}</td><td colspan="2" class="col-right">${fmt(fedAmt)}</td></tr>` : ''}
+        ${amtCreditCarryforward > 0 ? `
+        <tr><td>AMT Credit Carryforward</td><td colspan="2" class="col-right">${fmt(amtCreditCarryforward)}</td></tr>
+        <tr style="color:var(--success)"><td>${tip('AMT Credit Used', `Room = Regular Tax − TMT\n= ${fmt(regularFedTax)} − ${fmt(tentativeMinTax)} = ${fmt(amtCreditRoom)}\nCredit used = min(${fmt(amtCreditCarryforward)}, ${fmt(amtCreditRoom)})\n= ${fmt(amtCreditUsed)}`)}</td><td colspan="2" class="col-right">(${fmt(amtCreditUsed)})</td></tr>
+        <tr><td>${tip('AMT Credit Remaining', `${fmt(amtCreditCarryforward)} − ${fmt(amtCreditUsed)} = ${fmt(amtCreditRemaining)}\nCarries forward to future years`)}</td><td colspan="2" class="col-right">${fmt(amtCreditRemaining)}</td></tr>
+        ` : ''}
+        ${niit > 0 ? `<tr><td>${tip('NIIT (3.8%)', `MAGI: ${fmt(magi)}\nThreshold: ${fmt(NIIT_THRESHOLD)}\nNet investment income: ${fmt(netInvestmentIncome)}\nTaxable: min(${fmt(netInvestmentIncome)}, ${fmt(magi)} − ${fmt(NIIT_THRESHOLD)}) = ${fmt(Math.min(netInvestmentIncome, magi - NIIT_THRESHOLD))}\n× 3.8% = ${fmt(niit)}`)}</td><td colspan="2" class="col-right">${fmt(niit)}</td></tr>` : ''}
+        <tr class="subtotal"><td>${tip('Total Federal Tax', `${fmt(regularFedTax)} regular${amtCreditUsed > 0 ? ` − ${fmt(amtCreditUsed)} AMT credit` : ''}${fedAmt > 0 ? ` + ${fmt(fedAmt)} AMT` : ''}${niit > 0 ? ` + ${fmt(niit)} NIIT` : ''}\n= ${fmt(totalFedTax)}`)}</td><td colspan="2" class="col-right">${fmt(totalFedTax)}</td></tr>
+
+        <tr class="section-header"><td colspan="3">California Tax</td></tr>
+        <tr><td>${tip('CA Taxable Income', `Regular: ${fmt(caRegularIncome)} gross − ${fmt(caDeduction)} CA std deduction\n= ${fmt(caTaxableIncome)}\n\nCA AMT: ${fmt(totalOrdinaryIncome)} ordinary + ${fmt(amtLTCG)} LTCG (AMT basis) + ${fmt(amtPreference)} ISO pref\n= ${fmt(caAmti)}\n(CA taxes all gains as ordinary, no LTCG rate)`)}</td><td class="col-right">${fmt(caTaxableIncome)}</td><td class="col-right">${fmt(caAmti)}</td></tr>
+        <tr><td>${tip('CA Exemption', `CA AMT exemption: ${fmt(CA_AMT_EXEMPTION)}${caAmti > CA_AMT_PHASEOUT_START ? `\nPhaseout: (${fmt(caAmti)} − ${fmt(CA_AMT_PHASEOUT_START)}) × 25%\n= ${fmt((caAmti - CA_AMT_PHASEOUT_START) * CA_AMT_PHASEOUT_RATE)} reduction\nRemaining: ${fmt(caAmtExemption)}` : `\nNo phaseout (AMTI ≤ ${fmt(CA_AMT_PHASEOUT_START)})`}`)}</td><td class="col-right">—</td><td class="col-right">(${fmt(caAmtExemption)})</td></tr>
+        <tr><td>${tip('CA Tax', `Regular (CA brackets):\n${bracketMath(caTaxableIncome, CA_BRACKETS, 'CA')}${caTaxableIncome > CA_MENTAL_HEALTH_THRESHOLD ? `\n+ Mental Health: (${fmt(caTaxableIncome)} − ${fmt(CA_MENTAL_HEALTH_THRESHOLD)}) × 1%\n= ${fmt((caTaxableIncome - CA_MENTAL_HEALTH_THRESHOLD) * CA_MENTAL_HEALTH_RATE)}` : ''}\n\nCA AMT:\n(${fmt(caAmti)} − ${fmt(caAmtExemption)}) × 7%\n= ${fmt(caAmtBase)} × 7% = ${fmt(caTentativeAmt)}`)}</td><td class="col-right">${fmt(caIncomeTax)}</td><td class="col-right">${fmt(caTentativeAmt)}</td></tr>
+        <tr class="${caTentativeAmt > caIncomeTax ? 'winner' : 'subtotal'}"><td>CA Regular Tax</td><td class="col-right">${fmt(caIncomeTax)}</td><td></td></tr>
+        <tr class="${caTentativeAmt > caIncomeTax ? 'subtotal' : 'winner'}"><td>CA Tentative AMT</td><td></td><td class="col-right">${fmt(caTentativeAmt)}</td></tr>
+        ${caAmt > 0 ? `<tr class="amt-row"><td>${tip('CA AMT Owed', `${fmt(caTentativeAmt)} CA TMT − ${fmt(caIncomeTax)} CA regular\n= ${fmt(caAmt)}`)}</td><td colspan="2" class="col-right">${fmt(caAmt)}</td></tr>` : ''}
+        <tr><td>${tip('CA SDI (1.3% on wages + NSO)', `${fmt(ficaWages)} FICA wages × 1.3%\n= ${fmt(caSdi)}\n(No wage cap for CA SDI)`)}</td><td colspan="2" class="col-right">${fmt(caSdi)}</td></tr>
+        <tr class="subtotal"><td>${tip('Total California Tax', `${fmt(caIncomeTax)} CA income tax${caAmt > 0 ? ` + ${fmt(caAmt)} CA AMT` : ''} + ${fmt(caSdi)} SDI\n= ${fmt(totalCaTax)}`)}</td><td colspan="2" class="col-right">${fmt(totalCaTax)}</td></tr>
+
+        <tr class="section-header"><td colspan="3">FICA (Social Security + Medicare)</td></tr>
+        <tr><td>${tip('FICA Wages (W-2 + NSO spread)', `${fmt(w2)} W-2 + ${fmt(nsoSpread)} NSO spread\n= ${fmt(ficaWages)}\n\nISO spread is NOT subject to FICA\n(even in disqualifying dispositions)`)}</td><td colspan="2" class="col-right">${fmt(ficaWages)}</td></tr>
+        <tr><td>${tip('Social Security (6.2%)', `min(${fmt(ficaWages)}, ${fmt(SS_WAGE_BASE)}) × 6.2%\n= ${fmt(Math.min(ficaWages, SS_WAGE_BASE))} × 6.2%\n= ${fmt(ssTax)}${ficaWages > SS_WAGE_BASE ? `\nCapped at wage base ${fmt(SS_WAGE_BASE)}` : ''}`)}</td><td colspan="2" class="col-right">${fmt(ssTax)}</td></tr>
+        <tr><td>${tip('Medicare (1.45%)', `${fmt(ficaWages)} × 1.45% = ${fmt(medicareTax)}`)}</td><td colspan="2" class="col-right">${fmt(medicareTax)}</td></tr>
+        ${additionalMedicare > 0 ? `<tr><td>${tip('Additional Medicare (0.9%)', `(${fmt(ficaWages)} − ${fmt(ADDITIONAL_MEDICARE_THRESHOLD)}) × 0.9%\n= ${fmt(ficaWages - ADDITIONAL_MEDICARE_THRESHOLD)} × 0.9%\n= ${fmt(additionalMedicare)}`)}</td><td colspan="2" class="col-right">${fmt(additionalMedicare)}</td></tr>` : ''}
+        <tr class="subtotal"><td>${tip('Total FICA', `${fmt(ssTax)} SS + ${fmt(medicareTax)} Medicare${additionalMedicare > 0 ? ` + ${fmt(additionalMedicare)} Addl Medicare` : ''}\n= ${fmt(totalFica)}`)}</td><td colspan="2" class="col-right">${fmt(totalFica)}</td></tr>
+
+        <tr class="total"><td>${tip('Total Estimated Tax', `${fmt(totalFedTax)} federal\n+ ${fmt(totalCaTax)} California\n+ ${fmt(totalFica)} FICA\n= ${fmt(totalTax)}`)}</td><td colspan="2" class="col-right">${fmt(totalTax)}</td></tr>
+      </tbody>
+    </table>
+    <div class="effective-rate">
+      <div class="rate">${pct(effectiveRate)}</div>
+      <div class="label">Effective Tax Rate on Gross Income</div>
+    </div>
+  `;
+}
+
+function applyLTCGStacked(ordinaryTaxableIncome, ltcg) {
+  // LTCG is stacked on top of ordinary income for bracket purposes
+  if (ltcg <= 0) return 0;
+  let tax = 0;
+  let filled = ordinaryTaxableIncome;
+  let remaining = ltcg;
+  for (const [width, rate] of LTCG_BRACKETS) {
+    const bracketTop = width; // width of this bracket
+    // How much of this bracket is already filled by ordinary income
+    const usedByOrdinary = Math.min(filled, bracketTop);
+    const spaceInBracket = bracketTop - usedByOrdinary;
+    const taxableHere = Math.min(remaining, spaceInBracket);
+    tax += taxableHere * rate;
+    remaining -= taxableHere;
+    filled = Math.max(filled - bracketTop, 0);
+    if (remaining <= 0) break;
+  }
+  return tax;
+}
+
+// ========== EVENT BINDING ==========
+
+document.querySelectorAll('input[type="text"]').forEach(el => {
+  el.addEventListener('input', () => {
+    const pos = el.selectionStart;
+    const prevLen = el.value.length;
+    formatInput(el);
+    const newLen = el.value.length;
+    el.setSelectionRange(pos + newLen - prevLen, pos + newLen - prevLen);
+    calculate();
+  });
+  // Format initial values
+  formatInput(el);
+});
+document.querySelectorAll('input[type="checkbox"]').forEach(el => {
+  el.addEventListener('change', calculate);
+});
+
+// Initial calculation
+calculate();
+</script>
+</body>
+</html>
